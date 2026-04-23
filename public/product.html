@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Product — NexaBuy</title>
+    <link rel="stylesheet" href="/css/style.css">
+    <link href="https://unpkg.com/boxicons@2.1.4/css/boxicons.min.css" rel="stylesheet">
+    <style>
+        .product-detail { display: grid; grid-template-columns: 1fr 1fr; gap: 3rem; align-items: start; }
+        .product-image { border-radius: var(--radius); overflow: hidden; background: var(--bg-secondary); }
+        .product-image img { width: 100%; aspect-ratio: 1; object-fit: cover; }
+        .product-info h1 { font-size: 2rem; margin-bottom: .5rem; }
+        .product-info .cat { color: var(--accent); font-size: .85rem; font-weight: 600; text-transform: uppercase; letter-spacing: 1px; margin-bottom: .5rem; }
+        .product-info .rating-big { font-size: 1.1rem; color: var(--warning); margin-bottom: 1.5rem; }
+        .product-info .price-big { font-family: 'Outfit'; font-size: 2.5rem; font-weight: 800; margin-bottom: .5rem; }
+        .product-info .old { font-size: 1.2rem; color: var(--text-muted); text-decoration: line-through; margin-left: .5rem; }
+        .product-info .save-tag { display: inline-block; background: rgba(16,185,129,0.15); color: var(--success); padding: .3rem .8rem; border-radius: 6px; font-size: .8rem; font-weight: 700; margin-bottom: 1.5rem; }
+        .product-info .desc { color: var(--text-secondary); line-height: 1.8; margin-bottom: 2rem; }
+        .product-info .stock { font-size: .85rem; margin-bottom: 1.5rem; }
+        .stock.in { color: var(--success); }
+        .stock.out { color: var(--danger); }
+        .qty-selector { display: flex; align-items: center; gap: 1rem; margin-bottom: 1.5rem; }
+        .qty-selector label { font-weight: 500; }
+        .add-to-cart-big { padding: 1rem 2.5rem; font-size: 1.1rem; border-radius: var(--radius-sm); }
+        @media (max-width: 768px) { .product-detail { grid-template-columns: 1fr; } }
+    </style>
+</head>
+<body>
+    <nav class="navbar" id="navbar">
+        <div class="nav-brand"><a href="/" class="logo"><i class="bx bxs-bolt" style="color: var(--accent)"></i> NexaBuy</a></div>
+        <ul class="nav-links" id="navLinks"><li><a href="/">Home</a></li><li><a href="/shop.html">Shop</a></li>
+            <li><a href="/orders.html" id="ordersLink" style="display:none">My Orders</a></li>
+            <li><a href="/admin.html" id="adminLink" style="display:none">Admin</a></li></ul>
+        <div class="nav-actions"><a href="/cart.html" class="cart-btn"><i class="bx bx-cart"></i> <span class="cart-badge" id="cartCount">0</span></a><div id="authNav"></div></div>
+    </nav>
+    <div class="page-container">
+        <div id="productContent"><div class="spinner"></div></div>
+    </div>
+    <div class="toast-container" id="toastContainer"></div>
+    <script src="/js/common.js"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', async () => {
+            initAuth();
+            const id = new URLSearchParams(window.location.search).get('id');
+            if (!id) { window.location.href = '/shop.html'; return; }
+            try {
+                const p = await api(`/api/products/${id}`);
+                document.title = `${p.name} — NexaBuy`;
+                const discount = p.compare_price ? Math.round((1 - p.price / p.compare_price) * 100) : 0;
+                const stars = '★'.repeat(Math.round(p.rating)) + '☆'.repeat(5 - Math.round(p.rating));
+                document.getElementById('productContent').innerHTML = `
+                    <div class="product-detail">
+                        <div class="product-image"><img src="${p.image_url}" alt="${p.name}" onerror="this.src='https://via.placeholder.com/600/1a1a2e/8b5cf6?text=NexaBuy'"></div>
+                        <div class="product-info">
+                            <div class="cat">${p.category_name || ''}</div>
+                            <h1>${p.name}</h1>
+                            <div class="rating-big">${stars} <span style="color:var(--text-muted)">(${p.total_reviews} reviews)</span></div>
+                            <div class="price-big">$${parseFloat(p.price).toFixed(2)} ${p.compare_price ? `<span class="old">$${parseFloat(p.compare_price).toFixed(2)}</span>` : ''}</div>
+                            ${discount > 0 ? `<div class="save-tag">Save ${discount}%</div>` : ''}
+                            <p class="desc">${p.description}</p>
+                            <div class="stock ${p.stock > 0 ? 'in' : 'out'}">${p.stock > 0 ? `<i class="bx bx-check-circle"></i> In Stock (${p.stock} available)` : '<i class="bx bx-x-circle"></i> Out of Stock'}</div>
+                            <div class="qty-selector">
+                                <label>Quantity:</label>
+                                <div class="qty-control">
+                                    <button onclick="changeQty(-1)">−</button>
+                                    <span id="qty">1</span>
+                                    <button onclick="changeQty(1)">+</button>
+                                </div>
+                            </div>
+                            <button class="auth-btn btn-primary add-to-cart-big" onclick="addProduct(${p.id})" ${p.stock < 1 ? 'disabled style="opacity:.5"' : ''}><i class="bx bx-cart"></i> Add to Cart</button>
+                        </div>
+                    </div>`;
+            } catch(e) { document.getElementById('productContent').innerHTML = '<div class="empty-state"><div class="icon"><i class="bx bx-x-circle"></i></div><h3>Product not found</h3><p><a href="/shop.html">Back to shop</a></p></div>'; }
+        });
+        let qty = 1;
+        function changeQty(d) { qty = Math.max(1, qty + d); document.getElementById('qty').textContent = qty; }
+        async function addProduct(id) {
+            if (!localStorage.getItem('token')) { showToast('Please sign in first', 'error'); setTimeout(() => window.location.href = '/auth.html', 1000); return; }
+            try { await api('/api/cart', { method: 'POST', body: JSON.stringify({ product_id: id, quantity: qty }) }); showToast('Added to cart!', 'success'); updateCartCount(); } catch(e) { showToast(e.message, 'error'); }
+        }
+    </script>
+</body>
+</html>

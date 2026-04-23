@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Checkout — NexaBuy</title>
+    <link rel="stylesheet" href="/css/style.css">
+    <link href="https://unpkg.com/boxicons@2.1.4/css/boxicons.min.css" rel="stylesheet">
+    <style>
+        .checkout-layout { display: grid; grid-template-columns: 1fr 400px; gap: 2rem; }
+        .checkout-section { background: var(--bg-card); border: 1px solid var(--glass-border); border-radius: var(--radius); padding: 1.5rem; margin-bottom: 1.5rem; }
+        .checkout-section h3 { margin-bottom: 1.2rem; font-size: 1.1rem; }
+        .success-page { text-align: center; padding: 4rem 2rem; }
+        .success-page .checkmark { font-size: 5rem; animation: fadeUp .5s ease; }
+        .success-page h1 { margin: 1rem 0; animation: fadeUp .5s ease .1s both; }
+        .success-page p { color: var(--text-secondary); animation: fadeUp .5s ease .2s both; }
+        .success-page .order-num { font-family: 'Outfit'; font-size: 1.3rem; font-weight: 700; color: var(--accent); margin: 1rem 0; }
+        @media (max-width: 768px) { .checkout-layout { grid-template-columns: 1fr; } }
+    </style>
+</head>
+<body>
+    <nav class="navbar" id="navbar">
+        <div class="nav-brand"><a href="/" class="logo"><i class="bx bxs-bolt" style="color: var(--accent)"></i> NexaBuy</a></div>
+        <ul class="nav-links" id="navLinks"><li><a href="/">Home</a></li><li><a href="/shop.html">Shop</a></li><li><a href="/cart.html">Cart</a></li></ul>
+        <div class="nav-actions"><div id="authNav"></div></div>
+    </nav>
+
+    <div class="page-container" id="checkoutPage">
+        <h1 class="page-title">Secure Checkout <i class="bx bx-lock-alt"></i></h1>
+        <div class="checkout-layout">
+            <div>
+                <!-- Shipping Info -->
+                <div class="checkout-section">
+                    <h3>📦 Shipping Information</h3>
+                    <div class="form-grid">
+                        <div class="form-group full"><label>Full Name</label><input type="text" id="shipName" required placeholder="John Doe"></div>
+                        <div class="form-group full"><label>Address</label><input type="text" id="shipAddress" required placeholder="123 Main Street, Apt 4"></div>
+                        <div class="form-group"><label>City</label><input type="text" id="shipCity" required placeholder="Mumbai"></div>
+                        <div class="form-group"><label>State</label><input type="text" id="shipState" required placeholder="Maharashtra"></div>
+                        <div class="form-group"><label>ZIP Code</label><input type="text" id="shipZip" required placeholder="400001"></div>
+                        <div class="form-group"><label>Country</label><input type="text" id="shipCountry" value="India" placeholder="India"></div>
+                    </div>
+                </div>
+                <!-- Payment -->
+                <div class="checkout-section">
+                    <h3>💳 Payment Method</h3>
+                    <p style="color:var(--text-secondary);font-size:.9rem;margin-bottom:1rem">Pay securely with PayPal Sandbox (Test Mode)</p>
+                    <div id="paypal-button-container"></div>
+                    <div style="text-align:center;margin-top:1rem">
+                        <p style="font-size:.8rem;color:var(--text-muted)">💡 Use PayPal Sandbox test account for demo payments</p>
+                        <button class="auth-btn btn-outline" style="margin-top:.8rem;width:100%" onclick="simulatePayment()">🧪 Simulate Payment (Demo)</button>
+                    </div>
+                </div>
+            </div>
+            <!-- Order Summary -->
+            <div class="order-summary" id="checkoutSummary"><div class="spinner"></div></div>
+        </div>
+    </div>
+
+    <div class="toast-container" id="toastContainer"></div>
+    <script src="https://www.paypal.com/sdk/js?client-id=AYSq3RDGsmBLJE-otTkBtM-jBRd1TCQwFf9RGfwddNXWz0uFU9ztymylOhRS&currency=USD&intent=capture" data-sdk-integration-source="button-factory"></script>
+    <script src="/js/common.js"></script>
+    <script>
+        let cartItems = [], orderTotal = 0;
+        document.addEventListener('DOMContentLoaded', async () => {
+            initAuth(); if (!requireAuth()) return;
+            try {
+                cartItems = await api('/api/cart');
+                if (!cartItems.length) { window.location.href = '/cart.html'; return; }
+                renderSummary();
+                initPayPal();
+            } catch(e) { showToast('Error loading cart', 'error'); }
+        });
+
+        function renderSummary() {
+            const subtotal = cartItems.reduce((s, i) => s + i.price * i.quantity, 0);
+            const tax = +(subtotal * 0.18).toFixed(2);
+            const shipping = subtotal > 500 ? 0 : 9.99;
+            orderTotal = +(subtotal + tax + shipping).toFixed(2);
+            document.getElementById('checkoutSummary').innerHTML = `
+                <h3>Order Summary</h3>
+                ${cartItems.map(i => `<div style="display:flex;justify-content:space-between;margin-bottom:.5rem;font-size:.9rem"><span>${i.name} ×${i.quantity}</span><span>$${(i.price*i.quantity).toFixed(2)}</span></div>`).join('')}
+                <hr style="border-color:var(--glass-border);margin:1rem 0">
+                <div class="summary-row"><span>Subtotal</span><span>$${subtotal.toFixed(2)}</span></div>
+                <div class="summary-row"><span>Tax (18%)</span><span>$${tax.toFixed(2)}</span></div>
+                <div class="summary-row"><span>Shipping</span><span>${shipping===0?'<span style="color:var(--success)">FREE</span>':'$'+shipping.toFixed(2)}</span></div>
+                <div class="summary-row total"><span>Total</span><span>$${orderTotal.toFixed(2)}</span></div>`;
+        }
+
+        function validateShipping() {
+            const fields = ['shipName','shipAddress','shipCity','shipState','shipZip'];
+            for (const f of fields) { if (!document.getElementById(f).value.trim()) { showToast('Please fill all shipping fields', 'error'); document.getElementById(f).focus(); return false; } }
+            return true;
+        }
+
+        function getShippingData() {
+            return {
+                shipping_name: document.getElementById('shipName').value,
+                shipping_address: document.getElementById('shipAddress').value,
+                shipping_city: document.getElementById('shipCity').value,
+                shipping_state: document.getElementById('shipState').value,
+                shipping_zip: document.getElementById('shipZip').value,
+                shipping_country: document.getElementById('shipCountry').value || 'India'
+            };
+        }
+
+        function initPayPal() {
+            if (typeof paypal === 'undefined') return;
+            paypal.Buttons({
+                style: { layout: 'vertical', color: 'black', shape: 'rect', label: 'pay', height: 45 },
+                createOrder: (data, actions) => {
+                    if (!validateShipping()) return;
+                    return actions.order.create({ purchase_units: [{ amount: { value: orderTotal.toFixed(2) } }] });
+                },
+                onApprove: async (data, actions) => {
+                    const details = await actions.order.capture();
+                    await placeOrder(details.id, details.payer?.email_address || '');
+                },
+                onError: (err) => { showToast('PayPal error: ' + err.message, 'error'); }
+            }).render('#paypal-button-container');
+        }
+
+        async function simulatePayment() {
+            if (!validateShipping()) return;
+            if (!confirm('This will simulate a successful payment for demo purposes. Continue?')) return;
+            await placeOrder('SIMULATED-' + Date.now(), 'demo@test.com');
+        }
+
+        async function placeOrder(paymentId, payerEmail) {
+            try {
+                const shipping = getShippingData();
+                const result = await api('/api/orders', { method: 'POST', body: JSON.stringify({ ...shipping, payment_id: paymentId, payer_email: payerEmail }) });
+                showToast('Order placed successfully!', 'success');
+                document.getElementById('checkoutPage').innerHTML = `
+                    <div class="success-page">
+                        <div class="checkmark"><i class="bx bx-check-circle"></i></div>
+                        <h1>Order Confirmed!</h1>
+                        <div class="order-num">${result.order.order_number}</div>
+                        <p>Thank you for your purchase! Your order has been placed successfully.</p>
+                        <p style="margin-top:.5rem">Payment ID: ${paymentId}</p>
+                        <div style="margin-top:2rem;display:flex;gap:1rem;justify-content:center">
+                            <a href="/orders.html" class="auth-btn btn-primary" style="padding:.8rem 1.5rem">View Orders</a>
+                            <a href="/shop.html" class="auth-btn btn-outline" style="padding:.8rem 1.5rem">Continue Shopping</a>
+                        </div>
+                    </div>`;
+                updateCartCount();
+            } catch(e) { showToast(e.message, 'error'); }
+        }
+    </script>
+</body>
+</html>

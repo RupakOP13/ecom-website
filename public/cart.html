@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cart — NexaBuy</title>
+    <link rel="stylesheet" href="/css/style.css">
+    <link href="https://unpkg.com/boxicons@2.1.4/css/boxicons.min.css" rel="stylesheet">
+</head>
+<body>
+    <nav class="navbar" id="navbar">
+        <div class="nav-brand"><a href="/" class="logo"><i class="bx bxs-bolt" style="color: var(--accent)"></i> NexaBuy</a></div>
+        <ul class="nav-links" id="navLinks"><li><a href="/">Home</a></li><li><a href="/shop.html">Shop</a></li>
+            <li><a href="/orders.html" id="ordersLink" style="display:none">My Orders</a></li></ul>
+        <div class="nav-actions"><a href="/cart.html" class="cart-btn"><i class="bx bx-cart"></i> <span class="cart-badge" id="cartCount">0</span></a><div id="authNav"></div></div>
+    </nav>
+
+    <div class="page-container">
+        <h1 class="page-title"><i class="bx bx-cart"></i> Shopping Cart</h1>
+        <div id="cartContent"><div class="spinner"></div></div>
+    </div>
+
+    <div class="toast-container" id="toastContainer"></div>
+    <script src="/js/common.js"></script>
+    <script>
+        let cartItems = [];
+        document.addEventListener('DOMContentLoaded', () => { initAuth(); if(requireAuth()) loadCart(); });
+
+        async function loadCart() {
+            try {
+                cartItems = await api('/api/cart');
+                renderCart();
+            } catch(e) { document.getElementById('cartContent').innerHTML = '<div class="empty-state"><div class="icon"><i class="bx bx-error-alt"></i></div><h3>Error loading cart</h3></div>'; }
+        }
+
+        function renderCart() {
+            const el = document.getElementById('cartContent');
+            if (!cartItems.length) {
+                el.innerHTML = '<div class="empty-state"><div class="icon"><i class="bx bx-cart"></i></div><h3>Your cart is empty</h3><p>Start shopping to add items</p><a href="/shop.html" class="auth-btn btn-primary" style="display:inline-block;padding:.8rem 2rem;margin-top:1rem">Browse Products</a></div>';
+                return;
+            }
+            const subtotal = cartItems.reduce((s, i) => s + i.price * i.quantity, 0);
+            const tax = +(subtotal * 0.18).toFixed(2);
+            const shipping = subtotal > 500 ? 0 : 9.99;
+            const total = +(subtotal + tax + shipping).toFixed(2);
+
+            el.innerHTML = `<div class="cart-layout">
+                <div class="cart-items">
+                    ${cartItems.map(item => `
+                        <div class="cart-item">
+                            <img src="${item.image_url}" alt="${item.name}" onerror="this.src='https://via.placeholder.com/90/1a1a2e/8b5cf6?text=N'">
+                            <div class="details">
+                                <h4>${item.name}</h4>
+                                <div class="price">$${parseFloat(item.price).toFixed(2)}</div>
+                            </div>
+                            <div class="qty-control">
+                                <button onclick="updateQty(${item.id}, ${item.quantity - 1})">−</button>
+                                <span>${item.quantity}</span>
+                                <button onclick="updateQty(${item.id}, ${item.quantity + 1})">+</button>
+                            </div>
+                            <div style="font-weight:700;font-family:Outfit;min-width:80px;text-align:right">$${(item.price * item.quantity).toFixed(2)}</div>
+                            <button class="remove-btn" onclick="removeItem(${item.id})"><i class="bx bx-trash"></i></button>
+                        </div>
+                    `).join('')}
+                </div>
+                <div class="order-summary">
+                    <h3>Order Summary</h3>
+                    <div class="summary-row"><span>Subtotal (${cartItems.reduce((s,i) => s+i.quantity, 0)} items)</span><span>$${subtotal.toFixed(2)}</span></div>
+                    <div class="summary-row"><span>Tax (18% GST)</span><span>$${tax.toFixed(2)}</span></div>
+                    <div class="summary-row"><span>Shipping</span><span>${shipping === 0 ? '<span style="color:var(--success)">FREE</span>' : '$'+shipping.toFixed(2)}</span></div>
+                    <div class="summary-row total"><span>Total</span><span>$${total.toFixed(2)}</span></div>
+                    <a href="/checkout.html" class="auth-btn btn-primary checkout-btn" style="display:block;text-align:center">Proceed to Checkout →</a>
+                    <button class="auth-btn btn-outline checkout-btn" onclick="clearCart()" style="width:100%;margin-top:.5rem">Clear Cart</button>
+                </div>
+            </div>`;
+        }
+
+        async function updateQty(id, qty) {
+            if (qty < 1) { removeItem(id); return; }
+            try { await api(`/api/cart/${id}`, { method: 'PUT', body: JSON.stringify({ quantity: qty }) }); loadCart(); } catch(e) { showToast(e.message, 'error'); }
+        }
+
+        async function removeItem(id) {
+            try { await api(`/api/cart/${id}`, { method: 'DELETE' }); showToast('Item removed', 'success'); loadCart(); updateCartCount(); } catch(e) { showToast(e.message, 'error'); }
+        }
+
+        async function clearCart() {
+            if (!confirm('Clear all items from cart?')) return;
+            try { await api('/api/cart', { method: 'DELETE' }); showToast('Cart cleared', 'success'); loadCart(); updateCartCount(); } catch(e) { showToast(e.message, 'error'); }
+        }
+    </script>
+</body>
+</html>

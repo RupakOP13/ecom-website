@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Shop — NexaBuy</title>
+    <link rel="stylesheet" href="/css/style.css">
+    <link href="https://unpkg.com/boxicons@2.1.4/css/boxicons.min.css" rel="stylesheet">
+</head>
+<body>
+    <nav class="navbar" id="navbar">
+        <div class="nav-brand"><a href="/" class="logo"><i class="bx bxs-bolt" style="color: var(--accent)"></i> NexaBuy</a></div>
+        <ul class="nav-links" id="navLinks">
+            <li><a href="/">Home</a></li><li><a href="/shop.html" class="active">Shop</a></li>
+            <li><a href="/orders.html" id="ordersLink" style="display:none">My Orders</a></li>
+            <li><a href="/admin.html" id="adminLink" style="display:none">Admin</a></li>
+        </ul>
+        <div class="nav-actions">
+            <a href="/cart.html" class="cart-btn" id="cartNav"><i class="bx bx-cart"></i> <span class="cart-badge" id="cartCount">0</span></a>
+            <div id="authNav"></div>
+        </div>
+        <button class="mobile-toggle" onclick="document.getElementById('navLinks').classList.toggle('show')">☰</button>
+    </nav>
+
+    <div class="page-container">
+        <h1 class="page-title" id="pageTitle">All Products</h1>
+        <div class="filters-bar">
+            <div class="search-box"><input type="text" id="searchInput" placeholder="Search products..."></div>
+            <select class="filter-select" id="categoryFilter"><option value="">All Categories</option></select>
+            <select class="filter-select" id="sortFilter">
+                <option value="">Sort: Featured</option>
+                <option value="price-asc">Price: Low → High</option>
+                <option value="price-desc">Price: High → Low</option>
+                <option value="rating">Top Rated</option>
+                <option value="newest">Newest</option>
+                <option value="name">Name A-Z</option>
+            </select>
+        </div>
+        <div class="products-grid" id="productsGrid"><div class="spinner"></div></div>
+    </div>
+
+    <footer class="footer"><div class="footer-bottom">© 2024 NexaBuy. All rights reserved.</div></footer>
+    <div class="toast-container" id="toastContainer"></div>
+    <script src="/js/common.js"></script>
+    <script>
+        let debounceTimer;
+        document.addEventListener('DOMContentLoaded', async () => {
+            initAuth();
+            const params = new URLSearchParams(window.location.search);
+            const cat = params.get('category');
+
+            // Load categories into filter
+            try {
+                const cats = await api('/api/categories');
+                const sel = document.getElementById('categoryFilter');
+                cats.forEach(c => { const o = document.createElement('option'); o.value = c.slug; o.textContent = c.name; sel.appendChild(o); });
+                if (cat) { sel.value = cat; document.getElementById('pageTitle').textContent = cats.find(c=>c.slug===cat)?.name || 'Products'; }
+            } catch(e) {}
+
+            loadProducts();
+            document.getElementById('searchInput').addEventListener('input', () => { clearTimeout(debounceTimer); debounceTimer = setTimeout(loadProducts, 400); });
+            document.getElementById('categoryFilter').addEventListener('change', loadProducts);
+            document.getElementById('sortFilter').addEventListener('change', loadProducts);
+        });
+
+        async function loadProducts() {
+            const grid = document.getElementById('productsGrid');
+            grid.innerHTML = '<div class="spinner"></div>';
+            const search = document.getElementById('searchInput').value;
+            const category = document.getElementById('categoryFilter').value;
+            const sort = document.getElementById('sortFilter').value;
+            let url = '/api/products?';
+            if (search) url += `search=${encodeURIComponent(search)}&`;
+            if (category) url += `category=${category}&`;
+            if (sort) url += `sort=${sort}&`;
+            try {
+                const products = await api(url);
+                if (!products.length) { grid.innerHTML = '<div class="empty-state"><div class="icon"><i class="bx bx-search"></i></div><h3>No products found</h3><p>Try adjusting your filters</p></div>'; return; }
+                grid.innerHTML = products.map(p => productCard(p)).join('');
+            } catch(e) { grid.innerHTML = '<div class="empty-state"><div class="icon"><i class="bx bx-error-alt"></i></div><h3>Error loading products</h3><p>Please try again later</p></div>'; }
+        }
+    </script>
+</body>
+</html>
